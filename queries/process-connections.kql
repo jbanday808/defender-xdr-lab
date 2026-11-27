@@ -1,22 +1,18 @@
-// Find successful connections in the five minutes following each matching child launch.
-// The process start key distinguishes separate instances even when Windows reuses a PID.
+// Show successful connections within five minutes of PowerShell launching Notepad.
 let startTime = ago(7d);
-let childProcesses =
-    DeviceProcessEvents
-    | where Timestamp > startTime and ActionType == "ProcessCreated"
-    | where InitiatingProcessFileName =~ "powershell.exe" and FileName =~ "notepad.exe"
-    | where isnotempty(ProcessUniqueId)
-    | project DeviceId, DeviceName, ChildStart = Timestamp,
-              ProcessKey = ProcessUniqueId, ChildPid = ProcessId;
-let connections =
+DeviceProcessEvents
+| where Timestamp > startTime and ActionType == "ProcessCreated"
+| where InitiatingProcessFileName =~ "powershell.exe" and FileName =~ "notepad.exe"
+| where isnotempty(ProcessUniqueId)
+| project DeviceId, DeviceName, ProcessKey = ProcessUniqueId, ChildPid = ProcessId,
+          ChildStart = coalesce(ProcessCreationTime, Timestamp)
+| join kind=inner (
     DeviceNetworkEvents
     | where Timestamp > startTime and ActionType == "ConnectionSuccess"
     | where InitiatingProcessFileName =~ "notepad.exe"
-    | where isnotempty(InitiatingProcessUniqueId)
     | project DeviceId, ProcessKey = InitiatingProcessUniqueId,
-              ConnectionTime = Timestamp, RemoteIP, RemotePort, RemoteUrl;
-childProcesses
-| join kind=inner (connections) on DeviceId, ProcessKey
-| where ConnectionTime between (ChildStart .. ChildStart + 5m)
+              ConnectionTime = Timestamp, RemoteIP, RemotePort, RemoteUrl
+) on DeviceId, ProcessKey
+| where ConnectionTime between (ChildStart .. (ChildStart + 5m))
 | project ConnectionTime, DeviceName, ChildStart, ChildPid, RemoteIP, RemotePort, RemoteUrl
 | order by ConnectionTime desc

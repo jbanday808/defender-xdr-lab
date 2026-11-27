@@ -9,7 +9,9 @@ These read-only KQL queries explore the process and network activity described i
 
 ## How the network hunt matches a process
 
-In the lab, I matched the device and PID around the time of the alert. In the reusable version here, I join the process event's `ProcessUniqueId` to the network event's `InitiatingProcessUniqueId` on the same `DeviceId`. This lets me follow a particular process instance even if Windows later reuses its PID. I added this join after the lab. [Process event schema](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table) · [Network event schema](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table)
+I first look for a copy of Notepad that PowerShell opened. Then I look for successful connections from that exact copy on the same workstation. Windows can reuse a process number (PID), so the query uses a separate identifier assigned each time the program starts. I added that match after the lab, where I used the device, PID, and time.
+
+The five-minute window starts when Notepad opened. If that time is missing, the query uses the time Defender recorded the launch event. Each result shows where and when Notepad connected. To identify anything sent or downloaded, I would look for separate file or application evidence. [Process event schema](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table) · [Network event schema](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table)
 
 If the connection hunt returns zero rows, I first run the process hunt to see whether the launch is present. Then I check the time range, device reporting, and whether both tables captured the process key. If a key is missing, I compare the device, process name, PID, and timestamps in a narrow window and treat the match as lower confidence.
 

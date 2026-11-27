@@ -1,63 +1,61 @@
 # Microsoft Defender XDR lab portfolio
 
-**James Banday** · Windows endpoint investigation, KQL hunting, and incident response
+**James Banday**
 
-I investigated a suspicious process-injection alert on a Windows 11 lab workstation. The device timeline showed that PowerShell targeted Notepad. I used Notepad's network event to choose the IP for the block indicator and later corroborated the destination in Live Response. [Read the case study](case-study.md)
+In a Windows 11 lab, Microsoft Defender flagged PowerShell for putting code inside Notepad. I traced that copy of Notepad through the computer's activity records, found the address it contacted, and used that evidence to create a rule to block the destination.
+
+- [Read the step-by-step threat hunt](#proactive-threat-hunt-for-suspicious-process-injection)
+- [See the case study and the evidence behind my decision](case-study.md)
+- [Open the KQL searches and usage notes](queries/README.md)
 
 ## What I learned
 
-| Assessment area | What I learned in the lab |
+| Skill | What I learned |
 |---|---|
-| Configure Microsoft Defender XDR | I saved an attack surface reduction (ASR) rule in **Block** mode to stop JavaScript or VBScript from launching downloaded executables. I verified the rule value and group assignment. With an empty target group, endpoint enforcement was still unverified. |
-| Manage devices with Defender for Endpoint | I created a Windows device group and onboarded a Windows 11 workstation. I learned to check for both local onboarding success and an **Active** device record in Defender. |
-| Manage incidents | I learned to use the device timeline to identify the target process and `DeviceNetworkEvents` to identify its outbound destination. I correlated the device, process ID, and event time before creating the IP indicator. |
-| Manage endpoint investigations | I used Live Response to inspect current connections and Action Center to track an investigation package. The request was **Pending** in my last check. I learned to confirm completion before reporting that evidence was collected. |
-| Hunt with KQL and create detections | I built a process hunt and verified that the custom detection was enabled on an hourly schedule. PowerShell launching Notepad is a lead. I used the separate injection event to establish what happened and would review normal usage before automating a response. |
-
-## Walk through the investigation
-
-- Follow the investigation from the first alert to a search across other workstations. [Step-by-step proactive threat hunt](#proactive-threat-hunt-for-suspicious-process-injection)
-- Follow the evidence from the device timeline to the block decision. The worked example uses fictional host and address values. [Case study](case-study.md)
-- Run the two read-only hunts in Defender Advanced Hunting and see what each result can establish. [KQL queries and notes](queries/README.md)
+| Set up Defender XDR | I set a Windows rule to block scripts from launching downloaded programs. I checked the saved setting and its assigned group. The group had no devices at the time, so enforcement still needed to be checked on a workstation. |
+| Manage Windows devices | After adding a Windows 11 workstation, I checked that setup succeeded on the computer and that Defender showed the device as **Active**. |
+| Investigate an alert | Defender showed one address for where the remote session began and another for where Notepad connected. I used the computer, program, and time to identify the destination before creating the block rule. |
+| Collect and verify evidence | I used Live Response to inspect open connections and submitted a request for investigation files. The request was **Pending** at my last check. I learned to verify completion before reporting that evidence was collected. |
+| Search for suspicious activity | I used Defender's search language, KQL, to find PowerShell opening Notepad and verified that my hourly alert rule was enabled. A routine task can also produce that match. I would check the surrounding activity before turning on an automatic response. |
 
 ## Microsoft Applied Skills credential
 
-I earned **Microsoft Applied Skills: Defend against cyberthreats with Microsoft Defender XDR** on **November 26, 2026**. I scored **84%**, above the assessment's **68%** passing threshold. [Certificate PDF](credentials/james-banday-defender-xdr.pdf) · [Microsoft Learn credential](https://learn.microsoft.com/en-us/users/jamesbanday-0962/credentials/applied-skill/defend-against-cyberthreats-with-microsoft-defender-xdr)
+I earned **Microsoft Applied Skills: Defend against cyberthreats with Microsoft Defender XDR** on **November 26, 2026**. I scored **84%**, above the **68%** passing threshold. [Certificate PDF](credentials/james-banday-defender-xdr.pdf) · [Microsoft Learn credential](https://learn.microsoft.com/en-us/users/jamesbanday-0962/credentials/applied-skill/defend-against-cyberthreats-with-microsoft-defender-xdr)
 
 ## Proactive threat hunt for suspicious process injection
 
-I start with a Defender alert on a Windows 11 workstation that is already reporting to Defender for Endpoint. Process injection means one program puts code into another running program. PowerShell is a normal Windows administration tool, and Notepad is a text editor. I investigate what the two programs did together and search for the same behavior on other workstations, including ones that have no alert.
+Process injection is when one program puts code inside another running program. In this case, Defender identified PowerShell, a Windows administration tool, and Notepad, a text editor. The alert gave me a place to start. A proactive hunt takes that evidence and looks for the same behavior on other computers, where an alert may never have appeared.
 
 ### Spoken answer
 
-> In my Defender XDR lab, an alert showed PowerShell putting code into Notepad on a Windows 11 workstation. I opened the device timeline and identified the Notepad instance involved. Then I checked its network records to find the address it actually contacted. Defender showed another address for where the remote session began, so I checked the field names before choosing the destination for the lab's block indicator. I later saw the same connection in Live Response. In a proactive hunt, I would look across other workstations for the same behavior, check for a legitimate explanation, and confirm that any response action completed before I reported the outcome.
+> In my Defender lab, an alert showed PowerShell putting code inside Notepad. I used the Windows computer's activity timeline to identify the exact copy of Notepad involved. Then I checked where it connected before creating a rule to block that destination. I later saw the same connection in Defender's Live Response console. In a real investigation, I would look for the same activity on other computers, check whether approved work explained it, and verify the result of any response action I took.
 
-### Step 1. Identify the risk and state my hypothesis
+### Step 1. Decide what I need to find out
 
-My concern is that someone may have used PowerShell to run code inside Notepad and make a network connection under the text editor's name. I also check for a routine explanation, such as an administrator opening Notepad to view a file. I would expect the suspicious explanation to have separate evidence of injection or unusual network activity associated with that copy of Notepad.
+I want to know whether someone used a familiar program to hide suspicious activity. I also consider routine work, such as an administrator opening a text file from PowerShell. I look for evidence that code was inserted into Notepad and check what that copy of Notepad did afterward.
 
-### Step 2. Open the alert and confirm the workstation is reporting
+### Step 2. Open the alert and check the computer
 
-1. In Microsoft Defender, open **Investigation & response → Incidents & alerts → Alerts**. Filter to the incident time and look for **Suspicious process injection observed**. If your portal opens in **Cases**, open the incident case and select the alert.
-2. Open the alert and record the incident or case ID, workstation, account shown, and alert time. Select **See in timeline** or open the device page and select **Timeline**.
-3. In the device overview, confirm the workstation is the correct Windows 11 device and check its reporting status and last seen time. I use UTC in my notes so another analyst can compare the same time across Defender screens. [Microsoft's device investigation guide](https://learn.microsoft.com/en-us/defender-endpoint/investigate-machines)
+1. In Defender, open **Investigation & response → Incidents & alerts → Alerts** and look for **Suspicious process injection observed**. If the portal opens in **Cases**, open the incident and select the alert.
+2. Record the case ID, computer, account shown, and time. Open **See in timeline** to view the computer's activity. Use UTC in the investigation notes so others can compare the same events.
+3. Check the device overview for **Windows 11**, the reporting status, and the last time Defender heard from it. This helps me understand what records I can expect to see. [Microsoft's device investigation guide](https://learn.microsoft.com/en-us/defender-endpoint/investigate-machines)
 
-### Step 3. Build the workstation timeline
+### Step 3. Reconstruct what ran
 
-1. Start with 15 minutes on either side of the alert. Open the relevant process-injection event and note the event time, the program that injected code, and the target program. In my lab, Defender showed PowerShell as the injecting program and Notepad as its target.
-2. Record the target's process ID (PID). A PID is the temporary number Windows uses for a running program. I use it with the device and time so I can follow the same instance when several copies of Notepad are open.
-3. Review the alert's **Process tree** and nearby events. Check what launched PowerShell, which account was associated with it, what command ran, and what followed. I write down the remote-session initiator address separately because that field shows where the session began.
+1. Start with 15 minutes on either side of the alert. Open the injection event and record the time, the program that inserted the code, and the program that received it.
+2. Write down Notepad's process ID (PID), the number Windows gives a running program. I also record the computer and the time the program opened, since Windows can reuse that number.
+3. Open the alert's **Process tree** to check what started PowerShell, which account it ran under, and what command ran next. Record the remote-session address as the place where the session began.
 
-### Step 4. Find the address the process contacted
+### Step 4. Find where Notepad connected
 
-1. Open **Advanced Hunting** and search `DeviceNetworkEvents`, the table of network activity. Use the workstation, Notepad PID, and a short window around the injection event. If Defender recorded a unique process ID, I use it to match the same instance across records because Windows can reuse a PID.
-2. Look for a `ConnectionSuccess` event and record its `RemoteIP`, remote port, and domain or URL when available. `RemoteIP` tells me where the process connected. I would need separate file or application evidence to say what it downloaded or sent.
-3. If I need to check whether the connection is still visible and have approved access, I open **Live Response** from the device page and use `connections`. I compare the device, PID, and remote address with the earlier record. In the lab, the same connection appeared in a closing state. [Network event fields](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table) · [Microsoft's Live Response guide](https://learn.microsoft.com/en-us/defender-endpoint/live-response)
+In **Advanced Hunting**, search Defender's network records around the event time. Match the computer and the running copy of Notepad. In a successful connection record, `RemoteIP` is the address Notepad contacted. Record the time and any available domain or web address. I would use separate records to determine whether a file was downloaded or sent. [Microsoft's network event fields](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table)
+
+If the device is available and I have approved access, I use the `connections` command in **Live Response** to see what is still visible. I compare the running program and destination with the earlier record. In my lab, I saw the same connection in a closing state. [Microsoft's Live Response guide](https://learn.microsoft.com/en-us/defender-endpoint/live-response)
 
 <details>
-<summary>Optional Defender query for the workstation</summary>
+<summary>Optional KQL search for one computer</summary>
 
-Replace the example device name, process ID, and UTC time with the values from the timeline. Set the hunting time range to include the event.
+Replace the example computer name, program number, and UTC time with the values from Defender. Set the search time range to cover the event. The results show when the program connected, the destination, and whether the connection succeeded. If the same program number appears with different start times, I cross-check the timeline before choosing a match.
 
 ```kusto
 let targetDevice = "demo-w11";
@@ -73,20 +71,18 @@ DeviceNetworkEvents
 | order by Timestamp asc
 ```
 
-The search shows what the selected Notepad instance tried to contact around the event. I use the action column to tell a successful connection from a failed or blocked attempt. If the results contain more than one process start time, I cross-check the timeline before assigning the connection to the target.
-
 </details>
 
-### Step 5. Look for the same behavior on other workstations
+### Step 5. Look for related activity on other computers
 
-1. **Search by behavior.** Start with the last seven days of available data. Run the process hunt for PowerShell launching Notepad, then the network hunt for outbound connections from those matches. For each relevant workstation, open its timeline and look for separate evidence of injection. A normal launch can match the first search. [Process hunt](queries/powershell-child.kql) · [Process-to-network hunt](queries/process-connections.kql)
-2. **Search by destination.** Search across the devices you can investigate for the confirmed destination address, regardless of which program contacted it. Record which devices and programs appear, when the connections occurred, and whether the activity was successful, blocked, or failed.
-3. **Check what is normal.** Compare the findings with approved administrative work, known services, and expected activity on similar workstations. If several unrelated programs contact a shared service, verify the domain and its business use before recommending a broad IP block.
+1. **Look for the same behavior.** Start with seven days of available records. Search for PowerShell opening Notepad and for connections made by the same copy of Notepad within five minutes. Open each relevant device's timeline and look for a separate record of injection. [PowerShell search](queries/powershell-child.kql) · [Notepad network search](queries/process-connections.kql)
+2. **Look for the same destination.** Search for the verified address across the computers you can investigate. Record which programs contacted it, when, and whether their connections succeeded, failed, or were blocked.
+3. **Check for a routine explanation.** Compare the results with approved work and known services. If the address serves several applications, find out what the business uses it for before recommending a broad block.
 
 <details>
-<summary>Optional Defender query for other workstations</summary>
+<summary>Optional KQL search for the destination across computers</summary>
 
-Replace the fictional example address with the destination you verified in Step 4.
+Replace the fictional address with the one you verified. The results group activity by computer, program, and connection outcome, and show when Defender first and last saw it.
 
 ```kusto
 let destinationIp = "203.0.113.24";
@@ -98,26 +94,24 @@ DeviceNetworkEvents
 | order by LastSeen desc
 ```
 
-Each row shows a device and program with the first and last time Defender saw that activity. I open the timeline for a device that has the same unusual pattern. I also check whether a common business service explains connections from other devices.
-
 </details>
 
 ### Step 6. Decide what the evidence supports
 
-- **The activity has a documented explanation.** I link the trusted work record or known service to the matching device, account, and time. I record what I checked and why I believe the activity was expected.
-- **The evidence supports escalation.** I escalate when the timeline shows injection and the surrounding activity remains unexplained. I include affected devices, accounts, connection details, and a recommendation the incident lead can act on.
-- **The evidence is incomplete.** I keep the finding open and list exactly what is missing, such as an offline workstation, limited access to a device group, or absent telemetry for part of the time window.
+- **Expected activity.** Link the approved work or known service to the computer, account, and time. Record why it explains what Defender saw.
+- **Suspicious activity.** Send the incident lead the injection evidence, affected devices and accounts, connection details, and the response you recommend.
+- **Evidence still missing.** Keep the case open and record the gap, such as an offline computer or missing records during the period under review.
 
-### Step 7. Take approved action and verify the outcome
+### Step 7. Take approved action and confirm it completed
 
-I record the evidence in the incident and follow the team's approval process for actions such as collecting an investigation package, isolating a workstation, or blocking a confirmed destination. After submitting an action, I check **Action Center** for its result. For evidence collection, I also verify that the package can be opened and that it contains the expected forensic summary. In my lab, the last recorded package status was **Pending**. [Microsoft's endpoint response actions](https://learn.microsoft.com/en-us/defender-endpoint/respond-machine-alerts)
+Depending on the findings, I would follow the team's approval process to collect investigation files, isolate an affected computer from the network, or block a confirmed destination. I would check **Action Center** for the final result. For a collection request, I would also open the package and check that the forensic summary is present. The last package status I saw in my lab was **Pending**. [Microsoft's endpoint response actions](https://learn.microsoft.com/en-us/defender-endpoint/respond-machine-alerts)
 
-### Step 8. Document the hunt and improve the detection
+### Step 8. Write up the results and improve the alert
 
-I record the scope and time window, the alert and event references, affected devices, my conclusion, and open response actions. Before turning the hunt into a production detection, I would test it against known normal activity and review the alerts it would generate. I would begin with alerts for analyst review and require stronger evidence and the right approvals before automating device or account actions. [Microsoft's custom detection guide](https://learn.microsoft.com/en-us/defender-xdr/custom-detection-rules)
+I record which computers and time period I checked, the evidence I found, my conclusion, and any open actions. Before deploying a new alert rule, I would test it against known routine work and review what it flags. I would start with analyst review and require stronger evidence before automating any action on a computer or account. [Microsoft's custom detection guide](https://learn.microsoft.com/en-us/defender-xdr/custom-detection-rules)
 
 ### Follow-up questions
 
-**What if the search returns zero results?** I check the time zone and search window, then look for a known event from the same workstation. If that event is also missing, I check whether the device was reporting and whether I can see its data. I record any gaps in the hunt summary.
+**What if the search returns nothing?** I check the time window and look for a known event from the same computer. If it is missing, I check whether the computer was reporting and whether I have access to its records. I include any gaps in the handoff.
 
-**How would I explain the finding to a manager?** In this illustrative example, Defender reported that PowerShell inserted code into Notepad on one workstation. Notepad then connected to `203.0.113.24`. I matched the timeline and network records to the same running copy of Notepad. I would check whether any other workstations showed the same behavior, then report the evidence we collected and which response actions are still pending.
+**How would I brief a manager?** “Defender flagged unusual activity on one Windows computer. I traced it to Notepad and verified the network address it contacted. The next step is to see whether other computers showed the same pattern and confirm which response actions completed.”
