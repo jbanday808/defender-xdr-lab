@@ -1,0 +1,9 @@
+// Triage hunt. Adjust the time window for the incident under review.
+DeviceProcessEvents
+| where Timestamp > ago(7d)
+| where ActionType == "ProcessCreated"
+| where InitiatingProcessFileName =~ "powershell.exe" and FileName =~ "notepad.exe"
+| project Timestamp, DeviceId, DeviceName, ReportId,
+          InitiatingProcessFileName, FileName, ProcessId, ProcessUniqueId,
+          ProcessCommandLine, InitiatingProcessAccountUpn, InitiatingProcessAccountObjectId
+| order by Timestamp desc
